@@ -159,6 +159,10 @@ label.small.fw-semibold,.form-label.small{color:#46526a;margin-bottom:.25rem}
 .tabs-scroll .btn:hover{background:#f3f5f8;color:var(--ink)}
 .tabs-scroll .btn.active,.tabs-scroll .btn.active:hover{background:var(--ink);border-color:var(--ink);color:#fff}
 th.sortable{cursor:pointer;white-space:nowrap}
+details.grup-sekolah>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.65rem .9rem;background:#f6f8fb;border:1px solid var(--line);border-radius:12px}
+details.grup-sekolah>summary::-webkit-details-marker{display:none}
+details.grup-sekolah>summary::before{content:"\25B8";display:inline-block;color:var(--mut);transition:transform .15s}
+details.grup-sekolah[open]>summary::before{transform:rotate(90deg)}
 .pay-cell{cursor:pointer;min-width:44px;text-align:center;line-height:1.1}
 .pay-cell.off{opacity:.25;pointer-events:none}
 .pred-btn.active{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -226,7 +230,7 @@ body{word-spacing:.06em}
     <div id="fReg" class="d-none">
       <h5 class="fw-bold mb-3">Daftar Siswa</h5>
       <div id="regStep1">
-        <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label><input id="rNama" class="form-control"></div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Nama Lengkap</label><input id="rNama" class="form-control" autocapitalize="words" autocomplete="name"></div>
         <div class="mb-2"><label class="form-label small fw-semibold">Email aktif</label><input id="rEmail" type="email" class="form-control"></div>
         <div class="mb-3"><label class="form-label small fw-semibold">Sandi (min. 6 karakter)</label><div class="input-group"><input id="rPass" type="password" class="form-control" autocomplete="new-password"><button type="button" class="btn btn-outline-secondary" onclick="togglePw('rPass', this)" aria-label="Tampilkan sandi"><i class="bi bi-eye-slash"></i></button></div></div>
         <button class="btn btn-pri w-100" onclick="kirimOtpReg(this)"><i class="bi bi-envelope me-1"></i>Kirim Kode OTP</button>
@@ -510,7 +514,7 @@ body{word-spacing:.06em}
           <label class="form-check-label small" for="swBayar">Tampilkan tagihan belum lunas ke siswa</label>
         </div>
       </div>
-      <div class="small text-muted mb-2">Klik kotak bulan untuk mengubah status Lunas / Belum. Kotak pudar = di luar durasi PKL siswa.</div>
+      <div class="small text-muted mb-2">Klik kotak bulan untuk mengubah status Lunas / Belum. Ubah jumlah bulan pembayaran tiap siswa lewat pilihan di bawah namanya (maksimal 12); kotak pudar = di luar jumlah bulan itu. Siswa dikelompokkan menurut asal sekolah, klik judul kelompok untuk membuka atau menutup.</div>
       <div class="table-responsive" id="bayarMatriks"></div>
     </div></div>
   </div>
@@ -636,6 +640,27 @@ function daftarTA(){ // 3 tahun ajaran terakhir (tahun ajaran baru mulai Juli); 
   var d = new Date(), y = d.getFullYear(), s = (d.getMonth() + 1) >= 7 ? y : y - 1;
   return [s, s - 1, s - 2].map(function(a){ return a + '/' + (a + 1); });
 }
+/* Nama siswa: huruf kapital di awal kata */
+var SEL_NAMA = '#rNama, #profilForm input[data-k="Nama_Lengkap"], #profilForm input[data-k="Nama_Panggilan"]';
+function kapitalAwal(t){ return String(t).replace(/(^|[\s\-])(\S)/g, function(m, a, b){ return a + b.toUpperCase(); }); }
+function kapitalNama(t){
+  return String(t == null ? '' : t).replace(/\s+/g, ' ').trim().split(' ').map(function(w){
+    return w.split('-').map(function(sg){
+      if (!sg) return sg;
+      var semuaBesar = sg.length > 1 && sg === sg.toUpperCase() && sg !== sg.toLowerCase();
+      return sg.charAt(0).toUpperCase() + (semuaBesar ? sg.slice(1).toLowerCase() : sg.slice(1));
+    }).join('-');
+  }).join(' ');
+}
+document.addEventListener('input', function(e){ // saat mengetik: awal kata langsung kapital (dilewati saat keyboard HP sedang menyusun kata)
+  var el = e.target; if (e.isComposing || !el.matches || !el.matches(SEL_NAMA)) return;
+  var v = el.value, n = kapitalAwal(v);
+  if (n !== v) { var pos = el.selectionStart; el.value = n; try { el.setSelectionRange(pos, pos); } catch (x) {} }
+});
+document.addEventListener('focusout', function(e){ // saat selesai mengisi: rapikan spasi dan kata yang semuanya huruf besar
+  var el = e.target; if (!el.matches || !el.matches(SEL_NAMA)) return;
+  var n = kapitalNama(el.value); if (n !== el.value) el.value = n;
+});
 var SMAP = {};
 function tampilNama(s){ var p = String(s.Nama_Panggilan || '').trim(); return p ? '(' + p + ') ' + s.Nama_Lengkap : s.Nama_Lengkap; } // (Panggilan) Nama Lengkap
 function namaById(id, fb){ var s = SMAP[id]; return s ? tampilNama(s) : fb; }
@@ -682,7 +707,7 @@ function doLogin(btn){ run(btn, function(){
   });
 }); }
 function kirimOtpReg(btn){ run(btn, function(){
-  return call('kirimOtpDaftar', {nama: $('rNama').value, email: $('rEmail').value, password: $('rPass').value}).then(function(m){
+  return call('kirimOtpDaftar', {nama: kapitalNama($('rNama').value), email: $('rEmail').value, password: $('rPass').value}).then(function(m){
     toast(m, 'success'); $('regStep1').classList.add('d-none'); $('regStep2').classList.remove('d-none');
   });
 }); }
@@ -909,6 +934,7 @@ function loadProfil(){
           '<div id="aoBox">' + alamatHtml('ao') + '</div></div>';
       }
       if (k === 'Jurusan') return selectHtml(k, DAFTAR_JURUSAN, PROFIL[k], '— pilih jurusan —', false);
+      if (k === 'Durasi_Bulan') return '<div class="col-6"><label class="small fw-semibold">Durasi PKL (bulan)</label><input class="form-control form-control-sm" value="' + esc(PROFIL[k] || 3) + '" disabled><div class="form-text">Diatur oleh instruktur</div></div>';
       if (k === 'Asal_Sekolah') return selectHtml(k, DAFTAR_SEKOLAH, PROFIL[k], '— pilih asal sekolah —', true);
       if (k === 'Tahun_Pelajaran') return selectHtml(k, daftarTA(), PROFIL[k], '— pilih tahun pelajaran —', false);
       if (k === 'Agama') {
@@ -918,7 +944,7 @@ function loadProfil(){
       }
       var tipe = (k === 'Tgl_Masuk' || k === 'Tgl_Selesai' || k === 'Tgl_Lahir') ? 'date' : (k === 'Durasi_Bulan' ? 'number' : 'text');
       var wide = (k.indexOf('Alamat') === 0 || k === 'Nama_Lengkap' || k === 'Nama_Panggilan');
-      return '<div class="' + (wide ? 'col-12' : 'col-6') + '"><label class="small fw-semibold">' + LABEL[k] + '</label><input data-k="' + k + '" type="' + tipe + '"' + (k === 'Durasi_Bulan' ? ' min="1" max="12"' : '') + (k === 'Jurusan' ? ' list="dlJur"' : '') + ' class="form-control form-control-sm" value="' + esc(PROFIL[k]) + '"></div>';
+      return '<div class="' + (wide ? 'col-12' : 'col-6') + '"><label class="small fw-semibold">' + LABEL[k] + '</label><input data-k="' + k + '" type="' + tipe + '"' + (k === 'Durasi_Bulan' ? ' min="1" max="12"' : '') + (k === 'Jurusan' ? ' list="dlJur"' : '') + ((k === 'Nama_Lengkap' || k === 'Nama_Panggilan') ? ' autocapitalize="words"' : '') + ' class="form-control form-control-sm" value="' + esc(PROFIL[k]) + '"></div>';
     }).join('') + '<datalist id="dlJur">' + r.jurusan.map(function(j){ return '<option value="' + esc(j) + '">'; }).join('') + '</datalist>';
     bindAlamatSama();
   }).catch(function(e){ toast(e.message); });
@@ -990,6 +1016,7 @@ function bindAlamatSama(){
 }
 function simpanProfil(btn){ run(btn, function(){
   var d = {}; document.querySelectorAll('#profilForm input[data-k], #profilForm select[data-k]').forEach(function(i){ d[i.dataset.k] = i.value; });
+  d.Nama_Lengkap = kapitalNama(d.Nama_Lengkap); d.Nama_Panggilan = kapitalNama(String(d.Nama_Panggilan || '').replace(/[()]/g, ''));
   var A1 = alamatGet('as', 'Alamat siswa'); if (A1.err) throw new Error(A1.err);
   d.Alamat_Siswa = A1.str;
   if ($('cbSama').checked) d.Alamat_Ortu = d.Alamat_Siswa;
@@ -1538,19 +1565,50 @@ function pakaiLokasiSaya(){
     function(e){ toast(e.code === 1 ? 'Izin lokasi ditolak. Aktifkan izin lokasi pada pengaturan situs browser.' : 'Gagal membaca lokasi.'); }, {enableHighAccuracy: true, timeout: 15000});
 }
 /* T7 */
+var BAYAR = {rows: [], urut: []};
 function loadBayarMatriks(){
   $('bayarMatriks').innerHTML = '<div class="text-center py-3"><span class="spinner-border"></span></div>';
   call('matriksBayar').then(function(r){
-    $('swBayar').checked = r.tampil;
-    var cols = [{h: 'Siswa', f: function(s){ return '<b>' + esc(namaById(s.id, s.nama)) + '</b><div class="small text-muted">' + s.durasi + ' bln</div>'; }}];
-    for (var i = 1; i <= 12; i++) (function(i){
-      cols.push({h: 'B' + i, f: function(s){
-        var off = i > s.durasi;
-        return '<span class="pay-cell d-inline-block ' + (off ? 'off' : '') + '" onclick="togBayar(this,\'' + esc(s.id) + '\',' + i + ')" data-v="' + (s['B' + i] ? 1 : 0) + '">' + celBayar(s['B' + i], s['T' + i]) + '</span>';
-      }});
-    })(i);
-    $('bayarMatriks').innerHTML = table(cols, r.rows);
+    $('swBayar').checked = r.tampil; BAYAR = {rows: r.rows, urut: r.urutSekolah || []}; renderBayar();
   }).catch(function(e){ $('bayarMatriks').innerHTML = '<div class="text-danger small">' + esc(e.message) + '</div>'; });
+}
+function kelompokSekolah(rows, urut){ // urutan kelompok mengikuti Daftar Asal Sekolah (manual atau A–Z); sekolah di luar daftar menyusul, yang kosong paling akhir
+  var kunci = function(x){ return String(x || '').trim().toLowerCase(); }, peta = {}, nama = {}, hasil = [];
+  rows.forEach(function(r){ var k = kunci(r.sekolah); if (!peta[k]) { peta[k] = []; nama[k] = String(r.sekolah || '').trim(); } peta[k].push(r); });
+  urut.forEach(function(n){ var k = kunci(n); if (peta[k]) { hasil.push({nama: n, rows: peta[k]}); delete peta[k]; } });
+  Object.keys(peta).filter(function(k){ return k !== ''; }).sort(urutAlami).forEach(function(k){ hasil.push({nama: nama[k], rows: peta[k]}); });
+  if (peta['']) hasil.push({nama: 'Belum mengisi asal sekolah', rows: peta['']});
+  hasil.forEach(function(g){ g.rows.sort(function(a, b){ return String(a.nama).localeCompare(String(b.nama)); }); });
+  return hasil;
+}
+function renderBayar(){
+  var tutup = {};
+  document.querySelectorAll('#bayarMatriks details').forEach(function(d){ if (!d.open) tutup[d.dataset.g] = 1; });
+  var cols = [{h: 'Siswa', f: function(s){
+    var opsi = ''; for (var n = 1; n <= 12; n++) opsi += '<option value="' + n + '"' + (n === s.durasi ? ' selected' : '') + '>' + n + ' bulan</option>';
+    return '<b>' + esc(namaById(s.id, s.nama)) + '</b><div class="mt-1"><select class="form-select form-select-sm" style="width:auto" aria-label="Jumlah bulan pembayaran" data-id="' + esc(s.id) + '" data-lama="' + s.durasi + '" onchange="ubahDurasi(this.dataset.id, this)">' + opsi + '</select></div>';
+  }}];
+  for (var i = 1; i <= 12; i++) (function(i){
+    cols.push({h: 'B' + i, f: function(s){
+      var off = i > s.durasi;
+      return '<span class="pay-cell d-inline-block ' + (off ? 'off' : '') + '" onclick="togBayar(this,\'' + esc(s.id) + '\',' + i + ')" data-v="' + (s['B' + i] ? 1 : 0) + '">' + celBayar(s['B' + i], s['T' + i]) + '</span>';
+    }});
+  })(i);
+  var g = kelompokSekolah(BAYAR.rows, BAYAR.urut);
+  $('bayarMatriks').innerHTML = g.length ? g.map(function(x){
+    var tagihan = 0, lunas = 0;
+    x.rows.forEach(function(s){ tagihan += s.durasi; for (var b = 1; b <= s.durasi; b++) if (s['B' + b]) lunas++; });
+    return '<details class="grup-sekolah mb-3" data-g="' + esc(x.nama) + '"' + (tutup[x.nama] ? '' : ' open') + '><summary><span class="fw-semibold">' + esc(x.nama) + '</span> <span class="badge bg-secondary">' + x.rows.length + ' siswa</span> <span class="small text-muted">' + lunas + ' dari ' + tagihan + ' bulan lunas</span></summary><div class="table-responsive mt-2">' + table(cols, x.rows) + '</div></details>';
+  }).join('') : '<div class="text-center text-muted py-4 small">Belum ada siswa aktif.</div>';
+}
+function ubahDurasi(id, el){
+  var baru = parseInt(el.value, 10), lama = parseInt(el.dataset.lama, 10);
+  var r = BAYAR.rows.filter(function(x){ return x.id === id; })[0]; if (!r || baru === lama) return;
+  var terisi = []; for (var i = baru + 1; i <= 12; i++) if (r['B' + i]) terisi.push(i);
+  if (terisi.length && !confirm('Bulan ' + terisi.join(', ') + ' sudah berstatus Lunas. Datanya tetap tersimpan, tetapi tidak ditampilkan selama jumlah bulan diturunkan. Lanjutkan?')) { el.value = lama; return; }
+  el.disabled = true;
+  call('setDurasi', {id: id, durasi: baru}).then(function(res){ r.durasi = res.durasi; renderBayar(); toast('Jumlah bulan pembayaran ' + namaById(id, r.nama) + ' diubah menjadi ' + res.durasi + ' bulan.', 'success'); })
+    .catch(function(e){ el.disabled = false; el.value = lama; toast(e.message); });
 }
 function celBayar(lunas, tgl){
   return lunas ? '<i class="bi bi-check-square-fill text-success fs-5"></i><div style="font-size:.62rem" class="text-muted">' + (esc(tglPendek(tgl)) || '-') + '</div>' : '<i class="bi bi-square text-secondary fs-5"></i>';
@@ -1561,6 +1619,7 @@ function togBayar(el, id, b){
   call('setBayar', {id: id, b: b, lunas: baru}).then(function(r){
     el.dataset.v = baru ? 1 : 0; el.style.opacity = 1;
     el.innerHTML = celBayar(baru, r && r.tgl);
+    var row = BAYAR.rows.filter(function(x){ return x.id === id; })[0]; if (row) { row['B' + b] = baru; row['T' + b] = (r && r.tgl) || ''; }
   }).catch(function(e){ el.style.opacity = 1; toast(e.message); });
 }
 function switchBayar(el){
